@@ -63,9 +63,10 @@ jobs:
             New-Item -ItemType Directory -Force dist | Out-Null
             Compress-Archive "publish/$name" "dist/$name.zip"
           }
-          Get-ChildItem dist/*.zip |
-            ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } |
-            Set-Content dist/SHA256SUMS.txt
+          # sha256sum can't read a list with Windows line endings
+          $checksums = Get-ChildItem dist/*.zip |
+            ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)`n" }
+          Set-Content dist/SHA256SUMS.txt (-join $checksums) -NoNewline
           Get-Content dist/SHA256SUMS.txt
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
