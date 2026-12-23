@@ -14,6 +14,9 @@ public class TransitionStorageService(IServiceScopeFactory scopeFactory)
 
     public async Task AddPomodoroAsync(DateTime startedAt, TimerState destination)
     {
+        /// Prevents transitions from being added to the previous pomodoro if this one cannot be saved
+        _pomodoroId = 0;
+
         await using var scope = _scopeFactory.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<ApproximatoDbContext>();
 
