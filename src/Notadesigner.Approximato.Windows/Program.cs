@@ -68,7 +68,7 @@ internal static class Program
         catch (Exception exception)
         {
             /// The timer is still useful when its history cannot be recorded
-            Log.ForContext(typeof(Program)).Error(exception, "Failed to open the database. History will not be recorded.");
+            Log.ForContext(typeof(Program)).Error(exception, "Failed to open the database. History may not be recorded.");
         }
     }
 
