@@ -32,11 +32,13 @@ internal static class Program
             /// Attempt to initialize the service
             Log.Information("Starting Approximato");
             var builder = Host.CreateDefaultBuilder(args)
+                .UseContentRoot(AppContext.BaseDirectory) /// Finds appsettings.json wherever the application is started from
                 .UseWindowsFormsLifetime<GuiRunnerContext>()
                 .ConfigureServices(ConfigureServicesDelegate)
                 .UseSerilog();
 
             var host = builder.Build();
+            InitializeDatabase(host.Services);
             await host.Services.StartConsumers();
 
             ApplicationConfiguration.Initialize();
@@ -54,6 +56,19 @@ internal static class Program
         finally
         {
             Log.CloseAndFlush();
+        }
+    }
+
+    private static void InitializeDatabase(IServiceProvider services)
+    {
+        try
+        {
+            services.InitializeDatabase();
+        }
+        catch (Exception exception)
+        {
+            /// The timer is still useful when its history cannot be recorded
+            Log.ForContext(typeof(Program)).Error(exception, "Failed to open the database. History may not be recorded.");
         }
     }
 
@@ -81,8 +96,7 @@ internal static class Program
         collection.AddScoped<TransitionStorageService>()
             .AddDbContext<ApproximatoDbContext>(options =>
             {
-                var connectionString = context.Configuration.GetConnectionString("PrimaryStorage");
-                options.UseSqlite(connectionString);
+                options.UseSqlite(Database.GetConnectionString(context.Configuration));
             }, ServiceLifetime.Transient);
     }
 }
