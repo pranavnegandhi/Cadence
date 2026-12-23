@@ -274,7 +274,7 @@ namespace Notadesigner.Approximato.Windows
 
         private void StoppedEventHandler(object? _, int e)
         {
-            TimerState = TimerState.Relaxed;
+            TimerState = TimerState.Stopped;
             FocusCounter = e;
             /// What to do when all pomodoros are completed?
             _startMenu.Enabled = false;
