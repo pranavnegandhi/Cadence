@@ -1,0 +1,11 @@
+<Project>
+
+  <!-- Details shared by every project. The version is only set here. -->
+  <PropertyGroup>
+    <Version>2.0.0</Version>
+    <Company>notadesigner.com</Company>
+    <Product>Cadence – Time Manager</Product>
+    <Copyright>Copyright © Pranav Negandhi</Copyright>
+  </PropertyGroup>
+
+</Project>

@@ -9,7 +9,7 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AssemblyTitle>Cadence – Time Manager for Windows</AssemblyTitle>
     <RootNamespace>Notadesigner.Approximato.Windows</RootNamespace>
     <AssemblyName>Cadence.Windows</AssemblyName>
     <ApplicationIcon>Resources\MainIcon.ico</ApplicationIcon>
