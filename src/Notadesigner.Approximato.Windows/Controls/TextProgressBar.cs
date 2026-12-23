@@ -16,6 +16,7 @@ public class TextProgressBar : ProgressBar
     }
 
     [Category("Additional Options")]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color TextColor
     {
         get => _textColourBrush.Color;
@@ -28,6 +29,7 @@ public class TextProgressBar : ProgressBar
     }
 
     [Category("Additional Options"), Browsable(true)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public TextProgressBarDisplayMode DisplayMode
     {
         get

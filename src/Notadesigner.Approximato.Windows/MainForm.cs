@@ -2,6 +2,7 @@ using Notadesigner.Approximato.Core;
 using Notadesigner.Approximato.Windows.Controls;
 using Notadesigner.Approximato.Windows.Properties;
 using Serilog;
+using System.ComponentModel;
 
 namespace Notadesigner.Approximato.Windows
 {
@@ -50,6 +51,7 @@ namespace Notadesigner.Approximato.Windows
             };
         }
 
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public TimeSpan ElapsedDuration
         {
             get => _elapsedDuration;
@@ -73,6 +75,7 @@ namespace Notadesigner.Approximato.Windows
             }
         }
 
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public TimeSpan TotalDuration
         {
             get => _totalDuration;
@@ -96,6 +99,7 @@ namespace Notadesigner.Approximato.Windows
             }
         }
 
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public int FocusCounter
         {
             get => _focusCounter;
@@ -119,6 +123,7 @@ namespace Notadesigner.Approximato.Windows
             }
         }
 
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public TimerState TimerState
         {
             get => _timerState;
