@@ -3,6 +3,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Notadesigner.Approximato.Core;
 using Notadesigner.Approximato.Data;
 using Notadesigner.Approximato.Data.Models;
+using Notadesigner.Approximato.Messaging.Contracts;
+using Notadesigner.Approximato.Messaging.ServiceRegistration;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
@@ -62,6 +64,35 @@ public sealed class DbTransitionEventHandlerTests : IDisposable
         await SendAsync(TimerState.Abandoned);
 
         Assert.Equal(["Focused"], GetRecordedStates());
+    }
+
+    [Fact]
+    public async Task RecordsTransitionsPublishedWithoutAPauseInOrder()
+    {
+        const int cycleCount = 50;
+        TimerState[] cycle = [TimerState.Finished, TimerState.Relaxed, TimerState.Refreshed, TimerState.Focused];
+        TimerState[] published = [TimerState.Focused, .. Enumerable.Repeat(cycle, cycleCount).SelectMany(states => states)];
+        string[] expected = [.. Enumerable.Repeat(new[] { "Focused", "Relaxed" }, cycleCount).SelectMany(states => states)];
+
+        await using var bus = new ServiceCollection()
+            .CreateEvent<TransitionEvent>()
+            .AddSingleton<IEventHandler<TransitionEvent>>(_handler)
+            .BuildServiceProvider();
+        await bus.StartConsumers();
+        var producer = bus.GetRequiredService<IProducer<TransitionEvent>>();
+        foreach (var state in published)
+        {
+            await producer.PublishAsync(new Event<TransitionEvent>(new TransitionEvent(state, 1)));
+        }
+
+        /// Dropped transitions are never recorded, so a timeout is reported by the assertion below
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (GetRecordedStates().Length < expected.Length && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50);
+        }
+
+        Assert.Equal(expected, GetRecordedStates());
     }
 
     public void Dispose()
