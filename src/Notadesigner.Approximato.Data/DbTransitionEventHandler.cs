@@ -1,5 +1,6 @@
 ﻿using Notadesigner.Approximato.Core;
 using Notadesigner.Approximato.Messaging.Contracts;
+using Serilog;
 using Stateless;
 
 namespace Notadesigner.Approximato.Data;
@@ -18,6 +19,8 @@ public class DbTransitionEventHandler : IEventHandler<TransitionEvent>
 
     private readonly SemaphoreSlim _stateMachineSemaphore = new(1);
 
+    private readonly ILogger _logger = Log.ForContext<DbTransitionEventHandler>();
+
     public DbTransitionEventHandler(TransitionStorageService storageService)
     {
         _transitionStorageService = storageService;
@@ -28,49 +31,74 @@ public class DbTransitionEventHandler : IEventHandler<TransitionEvent>
     public async ValueTask HandleAsync(TransitionEvent @event, CancellationToken cancellationToken = default)
     {
         await _stateMachineSemaphore.WaitAsync(cancellationToken);
-        _timerState = @event.TimerState;
 
-        switch (@event.TimerState)
+        try
         {
-            case TimerState.Abandoned:
-                await _stateMachine.FireAsync(TimerTrigger.Abandon);
-                break;
+            _timerState = @event.TimerState;
 
-            case TimerState.Begin:
-                await _stateMachine.FireAsync(TimerTrigger.Reset);
-                break;
+            switch (@event.TimerState)
+            {
+                case TimerState.Abandoned:
+                    await _stateMachine.FireAsync(TimerTrigger.Abandon);
+                    break;
 
-            case TimerState.End:
-            case TimerState.Finished:
-            case TimerState.Refreshed:
-                await _stateMachine.FireAsync(TimerTrigger.Timeout);
-                break;
+                case TimerState.Begin:
+                    await _stateMachine.FireAsync(TimerTrigger.Reset);
+                    break;
 
-            case TimerState.Focused:
-                if (_stateMachine.State == TimerState.Begin)
-                {
-                    await _stateMachine.FireAsync(TimerTrigger.Focus);
-                }
-                else if (_stateMachine.State == TimerState.Interrupted)
-                {
-                    await _stateMachine.FireAsync(TimerTrigger.Resume);
-                }
-                else if (_stateMachine.State == TimerState.Refreshed)
-                {
+                case TimerState.End:
+                case TimerState.Finished:
+                case TimerState.Refreshed:
+                    await _stateMachine.FireAsync(TimerTrigger.Timeout);
+                    break;
+
+                case TimerState.Focused:
+                    if (_stateMachine.State == TimerState.Begin)
+                    {
+                        await _stateMachine.FireAsync(TimerTrigger.Focus);
+                    }
+                    else if (_stateMachine.State == TimerState.Interrupted)
+                    {
+                        await _stateMachine.FireAsync(TimerTrigger.Resume);
+                    }
+                    else if (_stateMachine.State == TimerState.Refreshed)
+                    {
+                        await _stateMachine.FireAsync(TimerTrigger.Continue);
+                    }
+                    break;
+
+                case TimerState.Interrupted:
+                    await _stateMachine.FireAsync(TimerTrigger.Interrupt);
+                    break;
+
+                case TimerState.Relaxed:
+                case TimerState.Stopped:
                     await _stateMachine.FireAsync(TimerTrigger.Continue);
-                }
-                break;
-
-            case TimerState.Interrupted:
-                await _stateMachine.FireAsync(TimerTrigger.Interrupt);
-                break;
-
-            case TimerState.Relaxed:
-            case TimerState.Stopped:
-                await _stateMachine.FireAsync(TimerTrigger.Continue);
-                break;
+                    break;
+            }
         }
-        _stateMachineSemaphore.Release();
+        finally
+        {
+            _stateMachineSemaphore.Release();
+        }
+    }
+
+    /// <summary>
+    /// Logs a failed save instead of throwing, because an exception inside a state machine action
+    /// prevents the transition and leaves the state machine behind the events that follow.
+    /// </summary>
+    private async Task TrySaveAsync(Func<Task> save)
+    {
+        try
+        {
+            await save();
+        }
+        catch (Exception exception)
+        {
+            _logger.Error(exception, "{Module} | Failed to save the transition to {To}",
+                nameof(DbTransitionEventHandler),
+                _timerState);
+        }
     }
 
     private void ConfigureStates(StateMachine<TimerState, TimerTrigger> stateMachine)
@@ -97,7 +125,7 @@ public class DbTransitionEventHandler : IEventHandler<TransitionEvent>
                 {
                     /// What to do when entering a focus from the Begin state?
                     _startedAt = DateTime.UtcNow;
-                    await _transitionStorageService.AddPomodoroAsync(_startedAt, 0);
+                    await TrySaveAsync(() => _transitionStorageService.AddPomodoroAsync(_startedAt, 0));
                 })
                 .OnEntryFromAsync(TimerTrigger.Continue, transition =>
                 {
@@ -107,7 +135,7 @@ public class DbTransitionEventHandler : IEventHandler<TransitionEvent>
                 })
                 .OnExitAsync(async transition =>
                 {
-                    await _transitionStorageService.AddTransitionAsync(_startedAt, TimerState.Focused);
+                    await TrySaveAsync(() => _transitionStorageService.AddTransitionAsync(_startedAt, TimerState.Focused));
                 })
                 .Permit(TimerTrigger.Abandon, TimerState.Abandoned)
                 .Permit(TimerTrigger.Interrupt, TimerState.Interrupted)
@@ -129,7 +157,7 @@ public class DbTransitionEventHandler : IEventHandler<TransitionEvent>
             })
             .OnExitAsync(async transition =>
             {
-                await _transitionStorageService.AddTransitionAsync(_startedAt, TimerState.Relaxed);
+                await TrySaveAsync(() => _transitionStorageService.AddTransitionAsync(_startedAt, TimerState.Relaxed));
             })
             .Permit(TimerTrigger.Abandon, TimerState.Abandoned)
             .Permit(TimerTrigger.Timeout, TimerState.Refreshed);
@@ -143,7 +171,7 @@ public class DbTransitionEventHandler : IEventHandler<TransitionEvent>
             })
             .OnExitAsync(async transition =>
             {
-                await _transitionStorageService.AddTransitionAsync(_startedAt, TimerState.Stopped);
+                await TrySaveAsync(() => _transitionStorageService.AddTransitionAsync(_startedAt, TimerState.Stopped));
             })
             .Permit(TimerTrigger.Abandon, TimerState.Abandoned)
             .Permit(TimerTrigger.Timeout, TimerState.End);
