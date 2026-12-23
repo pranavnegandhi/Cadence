@@ -13,7 +13,7 @@ public class ApproximatoDbContextFactory : IDesignTimeDbContextFactory<Approxima
         var configuration = configurationBuilder.Build();
 
         var optionsBuilder = new DbContextOptionsBuilder<ApproximatoDbContext>()
-            .UseSqlite(configuration.GetConnectionString("PrimaryStorage"));
+            .UseSqlite(Database.GetConnectionString(configuration));
 
         return new ApproximatoDbContext(optionsBuilder.Options);
     }
