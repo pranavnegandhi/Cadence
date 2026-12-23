@@ -15,8 +15,6 @@ public class GuiTransitionEventHandler : IEventHandler<TransitionEvent>
 
     private readonly StateMachine<TimerState, TimerTrigger> _stateMachine;
 
-    private readonly SemaphoreSlim _stateMachineLock = new SemaphoreSlim(1, 1);
-
     internal event EventHandler<int>? Abandoned;
 
     internal event EventHandler<int>? Begin;
@@ -48,63 +46,54 @@ public class GuiTransitionEventHandler : IEventHandler<TransitionEvent>
 
     async ValueTask IEventHandler<TransitionEvent>.HandleAsync(TransitionEvent @event, CancellationToken cancellationToken)
     {
-        await _stateMachineLock.WaitAsync(cancellationToken);
+        _timerState = @event.TimerState;
+        _focusCounter = @event.FocusCounter;
 
-        try
+        _logger.Debug("{Module}::{Handler} | {From}, {@Event}",
+                    typeof(GuiTransitionEventHandler).FullName,
+                    nameof(IEventHandler<TransitionEvent>.HandleAsync),
+                    _stateMachine.State,
+                    @event);
+
+        switch (@event.TimerState)
         {
-            _timerState = @event.TimerState;
-            _focusCounter = @event.FocusCounter;
+            case TimerState.Abandoned:
+                await _stateMachine.FireAsync(TimerTrigger.Abandon);
+                break;
 
-            _logger.Debug("{Module}::{Handler} | {From}, {@Event}",
-                        typeof(GuiTransitionEventHandler).FullName,
-                        nameof(IEventHandler<TransitionEvent>.HandleAsync),
-                        _stateMachine.State,
-                        @event);
+            case TimerState.Begin:
+                await _stateMachine.FireAsync(TimerTrigger.Reset);
+                break;
 
-            switch (@event.TimerState)
-            {
-                case TimerState.Abandoned:
-                    await _stateMachine.FireAsync(TimerTrigger.Abandon);
-                    break;
+            case TimerState.End:
+            case TimerState.Finished:
+            case TimerState.Refreshed:
+                await _stateMachine.FireAsync(TimerTrigger.Timeout);
+                break;
 
-                case TimerState.Begin:
-                    await _stateMachine.FireAsync(TimerTrigger.Reset);
-                    break;
-
-                case TimerState.End:
-                case TimerState.Finished:
-                case TimerState.Refreshed:
-                    await _stateMachine.FireAsync(TimerTrigger.Timeout);
-                    break;
-
-                case TimerState.Focused:
-                    if (_stateMachine.State == TimerState.Begin)
-                    {
-                        await _stateMachine.FireAsync(TimerTrigger.Focus);
-                    }
-                    else if (_stateMachine.State == TimerState.Interrupted)
-                    {
-                        await _stateMachine.FireAsync(TimerTrigger.Resume);
-                    }
-                    else if (_stateMachine.State == TimerState.Refreshed)
-                    {
-                        await _stateMachine.FireAsync(TimerTrigger.Continue);
-                    }
-                    break;
-
-                case TimerState.Interrupted:
-                    await _stateMachine.FireAsync(TimerTrigger.Interrupt);
-                    break;
-
-                case TimerState.Relaxed:
-                case TimerState.Stopped:
+            case TimerState.Focused:
+                if (_stateMachine.State == TimerState.Begin)
+                {
+                    await _stateMachine.FireAsync(TimerTrigger.Focus);
+                }
+                else if (_stateMachine.State == TimerState.Interrupted)
+                {
+                    await _stateMachine.FireAsync(TimerTrigger.Resume);
+                }
+                else if (_stateMachine.State == TimerState.Refreshed)
+                {
                     await _stateMachine.FireAsync(TimerTrigger.Continue);
-                    break;
-            }
-        }
-        finally
-        {
-            _stateMachineLock.Release();
+                }
+                break;
+
+            case TimerState.Interrupted:
+                await _stateMachine.FireAsync(TimerTrigger.Interrupt);
+                break;
+
+            case TimerState.Relaxed:
+            case TimerState.Stopped:
+                await _stateMachine.FireAsync(TimerTrigger.Continue);
+                break;
         }
     }
 
