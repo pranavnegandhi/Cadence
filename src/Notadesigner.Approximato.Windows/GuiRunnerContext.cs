@@ -272,7 +272,7 @@ namespace Notadesigner.Approximato.Windows
             _startMenu.Enabled = false;
             _interruptMenu.Enabled = false;
             _resumeMenu.Enabled = false;
-            _continueMenu.Enabled = GuiRunnerSettings.Default.LenientMode;
+            _continueMenu.Enabled = false;
             _abandonMenu.Enabled = true;
             _resetMenu.Enabled = false;
             _notifyIcon.Text = null;
