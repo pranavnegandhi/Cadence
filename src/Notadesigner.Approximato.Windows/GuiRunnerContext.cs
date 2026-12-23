@@ -46,6 +46,8 @@ namespace Notadesigner.Approximato.Windows
 
         private readonly SoundPlayer _exitSound;
 
+        private readonly SoundQueue _soundQueue = new();
+
         public GuiRunnerContext(IProducer<UIEvent> uiEventProducer,
             [FromKeyedServices("guiTransition")] IEventHandler<TransitionEvent> transitionHandler,
             [FromKeyedServices("guiTimer")] IEventHandler<TimerEvent> timerHandler,
@@ -206,14 +208,20 @@ namespace Notadesigner.Approximato.Windows
             _resetMenu.Enabled = false;
             _notifyIcon.Text = null;
 
-            _enterSound.PlaySync();
-            _tickPlayer.PlayLooping();
+            _soundQueue.Enqueue(() =>
+            {
+                _enterSound.PlaySync();
+                _tickPlayer.PlayLooping();
+            });
         }
 
         private void FocusedExitEventHandler(object? _, EventArgs _1)
         {
-            _tickPlayer.Stop();
-            _exitSound.PlaySync();
+            _soundQueue.Enqueue(() =>
+            {
+                _tickPlayer.Stop();
+                _exitSound.PlaySync();
+            });
         }
 
         private void InterruptedEventHandler(object? _, int e)
@@ -360,6 +368,7 @@ namespace Notadesigner.Approximato.Windows
             base.Dispose(disposing);
 
             _notifyIcon.Dispose();
+            _soundQueue.Dispose();
         }
 
         private void NotifyIconMouseClickHandler(object? sender, MouseEventArgs e)
