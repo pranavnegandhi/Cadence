@@ -7,7 +7,6 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <RootNamespace>Notadesigner.Approximato.Messaging</RootNamespace>
   </PropertyGroup>
 
