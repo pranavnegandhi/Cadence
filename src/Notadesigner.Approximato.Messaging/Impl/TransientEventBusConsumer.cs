@@ -55,40 +55,63 @@ namespace Notadesigner.Approximato.Messaging.Impl
 
         private async Task StartProcessingAsync()
         {
-            var iterator = _bus.ReadAllAsync(_stoppingCts!.Token)
-                .WithCancellation(_stoppingCts.Token)
-                .ConfigureAwait(false);
+            var cancellationToken = _stoppingCts!.Token;
+            var queues = _handlers
+                .Select(handler => StartHandler(handler, cancellationToken))
+                .ToArray();
 
-            await foreach (var task in iterator)
+            await foreach (var task in _bus.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
-                if (_stoppingCts.IsCancellationRequested)
-                {
-                    break;
-                }
-
                 _logger.Debug("{Module} | Received {@Event}",
                     nameof(TransientBusEventConsumer<T>),
                     task.Data);
 
-                await Parallel.ForEachAsync(_handlers,
-                    _stoppingCts.Token,
-                    async (handler, scopedToken) => await ExecuteHandlerAsync(handler, task, contextAccessor, scopedToken).ConfigureAwait(false))
-                    .ConfigureAwait(false);
+                foreach (var queue in queues)
+                {
+                    await queue.WriteAsync(task, cancellationToken).ConfigureAwait(false);
+                }
             }
         }
 
-        private ValueTask ExecuteHandlerAsync(IEventHandler<T> handler, Event<T> task, IEventContextAccessor<T>? contextAccessor = default, CancellationToken cancellationToken = default)
+        /// <summary>
+        /// Gives the handler its own queue, so that it receives events one at a time in the order
+        /// they were published, without being delayed by the other handlers.
+        /// </summary>
+        private ChannelWriter<Event<T>> StartHandler(IEventHandler<T> handler, CancellationToken cancellationToken)
         {
-            _logger.Debug("{Module} | Dispatching {@Event}",
-                nameof(TransientBusEventConsumer<T>),
-                task.Data);
+            var queue = Channel.CreateUnbounded<Event<T>>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+            _ = Task.Run(() => ProcessQueueAsync(handler, queue.Reader, cancellationToken), cancellationToken);
 
-            contextAccessor?.Set(task); // set metadata and begin scope
+            return queue.Writer;
+        }
 
-            _ = Task.Run(async () => await handler.HandleAsync(task.Data, cancellationToken), cancellationToken)
-                .ConfigureAwait(false);
+        private async Task ProcessQueueAsync(IEventHandler<T> handler, ChannelReader<Event<T>> queue, CancellationToken cancellationToken)
+        {
+            await foreach (var task in queue.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            {
+                _logger.Debug("{Module} | Dispatching {@Event}",
+                    nameof(TransientBusEventConsumer<T>),
+                    task.Data);
 
-            return ValueTask.CompletedTask;
+                contextAccessor?.Set(task); // set metadata and begin scope
+
+                try
+                {
+                    await handler.HandleAsync(task.Data, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception exception)
+                {
+                    /// A failed event must not prevent the handler from receiving later events
+                    _logger.Error(exception, "{Module} | {Handler} failed to handle {@Event}",
+                        nameof(TransientBusEventConsumer<T>),
+                        handler.GetType().Name,
+                        task.Data);
+                }
+            }
         }
     }
 }
